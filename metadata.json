@@ -1,0 +1,6 @@
+{
+  "name": "BilgeKaşif — 4. Sınıf Akıllı Öğrenme",
+  "description": "4. sınıf öğrencileri için etkileşimli öğrenme yolu, testler, rozetler, karakter özelleştirme, öğretmen ödev takibi, veli bildirimleri ve çevrimdışı çalışma platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

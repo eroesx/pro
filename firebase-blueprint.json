@@ -1,0 +1,352 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing separate first/last name, role, school/class scope, parent-student links, character selection, and status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "lastNameNormalized": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 105
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", "parent", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disabled"]
+        },
+        "studentCharacter": {
+          "type": "string",
+          "enum": [
+            "cat", "dog", "horse", "cow", "sheep",
+            "lion", "elephant", "giraffe", "bear", "wolf",
+            "fox", "rabbit", "eagle", "penguin", "turtle"
+          ]
+        },
+        "teacherCharacter": {
+          "type": "string",
+          "enum": ["female", "male", "none"]
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "linkedStudentIds": {
+          "type": "array",
+          "description": "Bounded list (max 10) of student UIDs linked to a parent account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "firstName",
+        "lastName",
+        "lastNameNormalized",
+        "displayName",
+        "role",
+        "status",
+        "studentCharacter",
+        "teacherCharacter",
+        "schoolId",
+        "schoolName",
+        "className",
+        "linkedStudentIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SchoolRecord": {
+      "title": "SchoolRecord",
+      "description": "Publicly selectable school directory entry containing school name and registered classes (no PII).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "classes": {
+          "type": "array",
+          "description": "Bounded list (max 40) of registered class names (e.g., 4-A, 4-B)."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "classes", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentDirectoryEntry": {
+      "title": "StudentDirectoryEntry",
+      "description": "Email-free student directory record strictly scoped by schoolId, className, and lastNameNormalized for surname-based parent matching and teacher roster lookup.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "lastName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "lastNameNormalized": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 105
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "studentCharacter": {
+          "type": "string",
+          "enum": [
+            "cat", "dog", "horse", "cow", "sheep",
+            "lion", "elephant", "giraffe", "bear", "wolf",
+            "fox", "rabbit", "eagle", "penguin", "turtle"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "disabled"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "lastName",
+        "lastNameNormalized",
+        "displayName",
+        "schoolId",
+        "schoolName",
+        "className",
+        "studentCharacter",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted marker document granting admin privileges to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid", "grantedAt", "grantedBy"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Admin-editable role metadata, localized content, visible tabs, and feature permissions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["student", "teacher", "parent", "admin"]
+        },
+        "label": {
+          "type": "object"
+        },
+        "description": {
+          "type": "object"
+        },
+        "allowedTabs": {
+          "type": "array"
+        },
+        "permissions": {
+          "type": "object"
+        },
+        "badgeColor": {
+          "type": "string",
+          "enum": ["emerald", "cobalt", "amber", "rose", "violet"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "description",
+        "allowedTabs",
+        "permissions",
+        "badgeColor",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "LibraryTopicRecord": {
+      "title": "LibraryTopicRecord",
+      "description": "Grade 1-4 subject topic with localized lesson cards and quiz questions managed in the Admin Library.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gradeLevel": { "type": "number", "enum": [1, 2, 3, 4] },
+        "subjectId": { "type": "string", "enum": ["math", "science", "turkish", "social", "english"] },
+        "unitNumber": { "type": "number" },
+        "type": { "type": "string", "enum": ["lesson", "practice", "review", "boss"] },
+        "source": { "type": "string", "enum": ["manual", "ai", "builtin"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "isLiveTopic": { "type": "boolean" },
+        "title": { "type": "object" },
+        "subtitle": { "type": "object" },
+        "xpReward": { "type": "number" },
+        "gemReward": { "type": "number" },
+        "estimatedMinutes": { "type": "number" },
+        "lessonCards": { "type": "array" },
+        "questions": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "gradeLevel", "subjectId", "unitNumber", "type", "source", "status",
+        "isLiveTopic", "title", "subtitle", "xpReward", "gemReward", "estimatedMinutes",
+        "lessonCards", "questions", "createdBy", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles scoped by owner, verified admin, or same-school/same-class teacher (for student/parent records)."
+    },
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/SchoolRecord" },
+      "description": "School and class directory selectable during student, teacher, and parent registration (contains no PII)."
+    },
+    "/studentDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/StudentDirectoryEntry" },
+      "description": "Email-free student matching directory restricted to same-school/class surname-matched parents, same-school/class teachers, and admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role marker documents managed exclusively by verified admins."
+    },
+    "/roleDefinitions/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Editable definitions and permissions for student, teacher, parent, and admin roles."
+    },
+    "/libraryTopics/{topicId}": {
+      "schema": { "$ref": "#/entities/LibraryTopicRecord" },
+      "description": "Curriculum library topics and quiz questions for Grades 1-4 managed exclusively by verified admins; published topics readable by signed-in users."
+    }
+  }
+}

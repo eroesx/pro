@@ -1,0 +1,481 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'gokhan.eroglu@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedBootstrapAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function myUserExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function myUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveTeacher() {
+      return myUserExists()
+        && myUser().role == 'teacher'
+        && myUser().status == 'active'
+        && myUser().schoolId is string && myUser().schoolId.size() >= 1
+        && myUser().className is string && myUser().className.size() >= 1;
+    }
+
+    function isActiveParent() {
+      return myUserExists()
+        && myUser().role == 'parent'
+        && myUser().status == 'active'
+        && myUser().schoolId is string && myUser().schoolId.size() >= 1
+        && myUser().className is string && myUser().className.size() >= 1;
+    }
+
+    function isTeacherOfClass(data) {
+      return isActiveTeacher()
+        && data.schoolId == myUser().schoolId
+        && data.className == myUser().className;
+    }
+
+    function isActiveDefinedSchool(schoolId) {
+      return schoolId is string
+        && isValidId(schoolId)
+        && exists(/databases/$(database)/documents/schools/$(schoolId))
+        && get(/databases/$(database)/documents/schools/$(schoolId)).data.active == true;
+    }
+
+    function isValidAnimalCharacter(val) {
+      return val is string && val in [
+        'cat', 'dog', 'horse', 'cow', 'sheep',
+        'lion', 'elephant', 'giraffe', 'bear', 'wolf',
+        'fox', 'rabbit', 'eagle', 'penguin', 'turtle'
+      ];
+    }
+
+    function isValidLocalizedMap(m, maxLen) {
+      return m is map
+        && m.keys().hasAll(['tr', 'en', 'de'])
+        && m.keys().hasOnly(['tr', 'en', 'de'])
+        && m.tr is string && m.tr.size() >= 1 && m.tr.size() <= maxLen
+        && m.en is string && m.en.size() >= 1 && m.en.size() <= maxLen
+        && m.de is string && m.de.size() >= 1 && m.de.size() <= maxLen;
+    }
+
+    function isValidRolePermissions(p) {
+      return p is map
+        && p.keys().hasAll([
+          'canTakeQuizzes',
+          'canCustomizeCharacter',
+          'canAssignHomework',
+          'canCreateLiveTopics',
+          'canViewParentReports',
+          'canManageUsers',
+          'canEditRoles'
+        ])
+        && p.keys().hasOnly([
+          'canTakeQuizzes',
+          'canCustomizeCharacter',
+          'canAssignHomework',
+          'canCreateLiveTopics',
+          'canViewParentReports',
+          'canManageUsers',
+          'canEditRoles'
+        ])
+        && p.canTakeQuizzes is bool
+        && p.canCustomizeCharacter is bool
+        && p.canAssignHomework is bool
+        && p.canCreateLiveTopics is bool
+        && p.canViewParentReports is bool
+        && p.canManageUsers is bool
+        && p.canEditRoles is bool;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'email', 'firstName', 'lastName', 'lastNameNormalized',
+          'displayName', 'role', 'status', 'studentCharacter',
+          'teacherCharacter', 'schoolId', 'schoolName', 'className',
+          'linkedStudentIds', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'firstName', 'lastName', 'lastNameNormalized',
+          'displayName', 'role', 'status', 'studentCharacter',
+          'teacherCharacter', 'schoolId', 'schoolName', 'className',
+          'linkedStudentIds', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 50
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 50
+        && data.lastNameNormalized is string && data.lastNameNormalized.size() >= 1 && data.lastNameNormalized.size() <= 50
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 105
+        && data.role is string && data.role in ['student', 'teacher', 'parent', 'admin']
+        && data.status is string && data.status in ['active', 'disabled']
+        && isValidAnimalCharacter(data.studentCharacter)
+        && data.teacherCharacter is string && data.teacherCharacter in ['female', 'male', 'none']
+        && data.schoolId is string && data.schoolId.size() <= 100
+        && data.schoolName is string && data.schoolName.size() <= 100
+        && data.className is string && data.className.size() <= 40
+        && isValidStringList(data.linkedStudentIds, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolRecord(data, schoolId) {
+      return data.keys().hasAll(['id', 'name', 'classes', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'classes', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == schoolId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.classes is list && data.classes.size() >= 1 && data.classes.size() <= 40
+        && data.classes[0] is string && data.classes[0].size() >= 1 && data.classes[0].size() <= 40
+        && data.active is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentDirectory(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'firstName', 'lastName', 'lastNameNormalized', 'displayName',
+          'schoolId', 'schoolName', 'className', 'studentCharacter', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'firstName', 'lastName', 'lastNameNormalized', 'displayName',
+          'schoolId', 'schoolName', 'className', 'studentCharacter', 'status', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 50
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 50
+        && data.lastNameNormalized is string && data.lastNameNormalized.size() >= 1 && data.lastNameNormalized.size() <= 50
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 105
+        && data.schoolId is string && data.schoolId.size() >= 1 && data.schoolId.size() <= 100
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 40
+        && isValidAnimalCharacter(data.studentCharacter)
+        && data.status is string && data.status in ['active', 'disabled']
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'grantedAt', 'grantedBy'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.grantedAt is timestamp && data.grantedAt == request.time
+        && data.grantedBy is string && data.grantedBy == request.auth.uid && isValidId(data.grantedBy);
+    }
+
+    function isValidRoleDefinition(data, roleId) {
+      return data.keys().hasAll([
+          'id', 'label', 'description', 'allowedTabs',
+          'permissions', 'badgeColor', 'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'description', 'allowedTabs',
+          'permissions', 'badgeColor', 'updatedAt', 'updatedBy'
+        ])
+        && data.id is string && data.id == roleId
+        && data.id in ['student', 'teacher', 'parent', 'admin']
+        && isValidLocalizedMap(data.label, 60)
+        && isValidLocalizedMap(data.description, 300)
+        && data.allowedTabs is list
+        && data.allowedTabs.size() >= 1
+        && data.allowedTabs.size() <= 6
+        && data.allowedTabs.hasOnly(['learn', 'progress', 'character', 'teacher', 'parent', 'admin'])
+        && isValidRolePermissions(data.permissions)
+        && data.badgeColor is string && data.badgeColor in ['emerald', 'cobalt', 'amber', 'rose', 'violet']
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && (
+          data.id != 'admin'
+          || (
+            data.permissions.canManageUsers == true
+            && data.permissions.canEditRoles == true
+            && 'admin' in data.allowedTabs
+          )
+        );
+    }
+
+    function isValidLibraryTopic(data, topicId) {
+      return data.keys().hasAll([
+          'id', 'gradeLevel', 'subjectId', 'unitNumber', 'type', 'source',
+          'status', 'isLiveTopic', 'title', 'subtitle', 'xpReward', 'gemReward',
+          'estimatedMinutes', 'lessonCards', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'gradeLevel', 'subjectId', 'unitNumber', 'type', 'source',
+          'status', 'isLiveTopic', 'title', 'subtitle', 'xpReward', 'gemReward',
+          'estimatedMinutes', 'lessonCards', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == topicId && isValidId(data.id)
+        && data.gradeLevel is number && data.gradeLevel in [1, 2, 3, 4]
+        && data.subjectId is string && data.subjectId in ['math', 'science', 'turkish', 'social', 'english']
+        && data.unitNumber is number && data.unitNumber >= 1 && data.unitNumber <= 200
+        && data.type is string && data.type in ['lesson', 'practice', 'review', 'boss']
+        && data.source is string && data.source in ['manual', 'ai', 'builtin']
+        && data.status is string && data.status in ['published', 'draft']
+        && data.isLiveTopic is bool
+        && isValidLocalizedMap(data.title, 160)
+        && isValidLocalizedMap(data.subtitle, 300)
+        && data.xpReward is number && data.xpReward >= 0 && data.xpReward <= 500
+        && data.gemReward is number && data.gemReward >= 0 && data.gemReward <= 200
+        && data.estimatedMinutes is number && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 60
+        && data.lessonCards is list && data.lessonCards.size() <= 10
+        && data.questions is list && data.questions.size() <= 50
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // ---- Collections ----
+
+    // /schools/{schoolId}: Public non-PII active school directory; strictly Admin-managed
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && (isAdmin() || resource.data.active == true);
+      allow list: if isAdmin() || resource.data.active == true;
+      allow create: if isSignedIn()
+        && isValidId(schoolId)
+        && isValidSchoolRecord(incoming(), schoolId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(schoolId)
+        && isValidSchoolRecord(incoming(), schoolId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'classes', 'active', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(schoolId) && isAdmin();
+    }
+
+    // /studentDirectory/{uid}: Email-free student matching directory (same school/class & surname for parents)
+    match /studentDirectory/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid)
+        || isAdmin()
+        || isTeacherOfClass(existing())
+        || (
+          isActiveParent()
+          && existing().schoolId == myUser().schoolId
+          && existing().className == myUser().className
+          && existing().lastNameNormalized == myUser().lastNameNormalized
+        )
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || isTeacherOfClass(resource.data)
+        || (
+          isActiveParent()
+          && resource.data.schoolId == myUser().schoolId
+          && resource.data.className == myUser().className
+          && resource.data.lastNameNormalized == myUser().lastNameNormalized
+        )
+      );
+      allow create, update: if isSignedIn()
+        && isValidId(uid)
+        && isValidStudentDirectory(incoming(), uid)
+        && (
+          isAdmin()
+          || (
+            isOwner(uid)
+            && myUserExists()
+            && myUser().role == 'student'
+            && incoming().schoolId == myUser().schoolId
+            && incoming().className == myUser().className
+            && incoming().lastNameNormalized == myUser().lastNameNormalized
+          )
+          || isTeacherOfClass(incoming())
+        );
+      allow delete: if isValidId(uid) && (isAdmin() || isTeacherOfClass(existing()));
+    }
+
+    // /users/{uid}: Owner, Admin, or Teacher strictly scoped to their own schoolId + className (students/parents only)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (
+        isOwner(uid)
+        || isAdmin()
+        || (isTeacherOfClass(existing()) && existing().role in ['student', 'parent'])
+      );
+      allow list: if isAdmin() || (
+        isActiveTeacher()
+        && resource.data.schoolId == myUser().schoolId
+        && resource.data.className == myUser().className
+        && resource.data.role in ['student', 'parent']
+      );
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(uid)
+            && incoming().email == request.auth.token.email
+            && incoming().status == 'active'
+            && (
+              (
+                incoming().role in ['student', 'teacher', 'parent']
+                && isActiveDefinedSchool(incoming().schoolId)
+              )
+              || (incoming().role == 'admin' && isVerifiedBootstrapAdmin())
+            )
+          )
+          || isAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Verified Admin can edit all non-immutable fields
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'lastNameNormalized', 'displayName',
+              'role', 'status', 'studentCharacter', 'teacherCharacter',
+              'schoolId', 'schoolName', 'className', 'linkedStudentIds', 'updatedAt'
+            ])
+          )
+          // Tier 2: Teacher can manage ONLY student/parent accounts in their authorized school + class
+          || (
+            isTeacherOfClass(existing())
+            && existing().role in ['student', 'parent']
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().schoolId == existing().schoolId
+            && incoming().className == existing().className
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'lastNameNormalized', 'displayName',
+              'status', 'linkedStudentIds', 'updatedAt'
+            ])
+          )
+          // Tier 3: Owner can update safe personal profile & character fields (school/class locked after initial setup)
+          || (
+            isOwner(uid)
+            && existing().status == 'active'
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().email == existing().email
+            && (
+              existing().role != 'parent'
+              || existing().lastNameNormalized == ''
+              || incoming().lastNameNormalized == existing().lastNameNormalized
+            )
+            && (
+              (
+                existing().schoolId == ''
+                && (
+                  incoming().schoolId == ''
+                  || isActiveDefinedSchool(incoming().schoolId)
+                )
+              )
+              || (
+                incoming().schoolId == existing().schoolId
+                && incoming().schoolName == existing().schoolName
+                && incoming().className == existing().className
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'lastNameNormalized', 'displayName',
+              'studentCharacter', 'teacherCharacter', 'schoolId', 'schoolName',
+              'className', 'linkedStudentIds', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // /admins/{uid}: Trusted admin marker documents
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid);
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // /roleDefinitions/{roleId}: Editable role metadata & capability flags (no PII)
+    match /roleDefinitions/{roleId} {
+      allow get: if roleId in ['student', 'teacher', 'parent', 'admin'] && isSignedIn();
+      allow list: if isSignedIn() && resource.data.id in ['student', 'teacher', 'parent', 'admin'];
+      allow create: if roleId in ['student', 'teacher', 'parent', 'admin']
+        && isAdmin()
+        && isValidRoleDefinition(incoming(), roleId);
+      allow update: if roleId in ['student', 'teacher', 'parent', 'admin']
+        && isAdmin()
+        && isValidRoleDefinition(incoming(), roleId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'description', 'allowedTabs', 'permissions',
+          'badgeColor', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    // /libraryTopics/{topicId}: Grade 1-4 curriculum library managed by Admins
+    match /libraryTopics/{topicId} {
+      allow get: if isValidId(topicId) && isSignedIn() && (isAdmin() || resource.data.status == 'published');
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status == 'published');
+      allow create: if isValidId(topicId)
+        && isAdmin()
+        && isValidLibraryTopic(incoming(), topicId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(topicId)
+        && isAdmin()
+        && isValidLibraryTopic(incoming(), topicId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(topicId) && isAdmin();
+    }
+  }
+}
